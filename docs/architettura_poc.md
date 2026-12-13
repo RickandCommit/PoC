@@ -3,9 +3,9 @@
 > Stato: bozza per la revisione di team · Stack: Rails 8 (API) · PostgreSQL + pgvector · Solid Queue · ActiveStorage · Docling Serve · AWS Bedrock · Angular
 > Riferimenti: `Analisi dei Requisiti` v0.11.0, `Specifiche API NEXUM` **v0.8 (10/12/2026)**, `workflow_RAG.md` (chunking e retrieval **non** sono ripetuti qui).
 
-**Come leggerlo.** La §1 fissa lo schema dati, la §2 i dettagli pratici della pipeline di ingestione (parte centrale), la §3 i contratti JSON allineati alla v0.8 delle specifiche NEXUM, la §4 la review dei 6 endpoint interni Angular → Rails, la §5 il confronto esagonale / a livelli per le slide.
+**Come leggerlo.** La §1 fissa lo schema dati, la §2 i dettagli pratici della pipeline di ingestione (parte centrale), la §3 i contratti JSON allineati alla v0.8 delle specifiche NEXUM, la §4 la review dei 6 endpoint interni Angular → Rails.
 
-Le informazioni su modelli Bedrock e API di Docling Serve sono state verificate sulla documentazione ufficiale (dicembre 2026). I punti ancora da confermare sono raccolti nella §6.
+Le informazioni su modelli Bedrock e API di Docling Serve sono state verificate sulla documentazione ufficiale (dicembre 2026).
 
 ---
 
@@ -495,7 +495,7 @@ Note operative:
 
 ## 3. Contratti JSON Schema (Specifiche API NEXUM v0.8)
 
-**Stato del contratto.** La specifica v0.8 (10/12/2026) definisce il contratto delle API NEXUM sviluppate, che però **non sono ancora rilasciate**: al momento nessun ambiente NEXUM risponde e la data dell'ambiente di test sarà comunicata. Per il PoC il **mock è quindi il percorso principale** (VE-1.1, RV-002) e deve essere conforme alla v0.8 (§3.6). Gli esempi della collezione Bruno v0.8 sono registrati da chiamate reali: in caso di disallineamento tra un esempio del documento e uno della collezione, **fa fede la collezione**.
+**Stato del contratto.** La specifica v0.8 (10/12/2026) definisce il contratto delle API NEXUM sviluppate, che però **non sono ancora rilasciate**: al momento nessun ambiente NEXUM risponde e la data dell'ambiente di test sarà comunicata. Per il PoC il **mock è quindi il percorso principale** (VE-1.1, RV-002) e deve essere conforme alla v0.8 (§3.5). Gli esempi della collezione Bruno v0.8 sono registrati da chiamate reali: in caso di disallineamento tra un esempio del documento e uno della collezione, **fa fede la collezione**.
 
 ### 3.1 I 16 schemi
 
@@ -603,7 +603,6 @@ def expect_contract(name, payload)
   errors = SCHEMAS.fetch(name).validate(payload).map { |e| e["error"] }
   expect(errors).to be_empty, "#{name}: #{errors.first(3).join('; ')}"
 end
-
 ```
 
 A runtime il client non scarta risposte per campi o valori enum non ancora noti (§3.2, compatibilità in avanti), limitandosi eventualmente a registrarli a log. Il payload in uscita (`request-create.request.json`) può invece essere validato anche a runtime prima dell'invio.
@@ -641,7 +640,7 @@ L'AdR v0.11.0 va allineata alle specifiche `API-v0.8` nei seguenti punti:
 | VE-2.5, RF-027 | Confermare che l'eliminazione delle richieste non ancora iniziate resta fuori dal perimetro MVP. |
 | §2.7 | Allineare il flusso OAuth a due livelli al lookup `POST` con corpo JSON e alla generazione di `X-Request-Id` lato NEXUM. |
 
-
+---
 
 ## 4. Review dei 6 endpoint interni (Angular → Rails)
 
@@ -704,7 +703,7 @@ Corpo `{ "session_id", "message" }` → `200 { "session_id", "message_id", "kind
 
 ### 4.4 Endpoint 3 — `GET /api/v1/attendance/overview`
 
-Parametri opzionali `year`, `from`, `to` (più `page`, `per_page`, `status`, `record_type` per la lista).
+Parametri opzionali `year`, `from`, `to`, più `status` e `record_type` per la lista. Nessuna paginazione verso il frontend (VE-3.4).
 
 **Conferma con precisazioni.** L'endpoint mette insieme **tre chiamate** a NEXUM (saldi, riepilogo, elenco): ogni sezione ha il proprio esito e il guasto di una non deve far fallire le altre. Esempio nell'ambiente di test, dove saldi e riepilogo sono simulati:
 
@@ -728,7 +727,7 @@ Parametri opzionali `year`, `from`, `to` (più `page`, `per_page`, `status`, `re
                              "approved_future":  { "requests": 1, "days": 4, "hours_full_day": 32.0, "hours_partial": 0.0 },
                              "pending":          { "past": { "requests": 0 }, "ongoing": { "requests": 0 }, "future": { "requests": 1 } },
                              "rejected":         { "requests": 1 } } ] },
-  "requests": { "items": [ ], "pagination": { "page": 1, "per_page": 20, "total_pages": 1 } }
+  "requests": { "items": [ ] }
 }
 ```
 
@@ -741,7 +740,8 @@ In produzione saldi e riepilogo rispondono 501: `"balances": { "available": fals
 - **`simulated: true`**: valori fittizi dell'ambiente di test, indipendenti dalle richieste. Il frontend mostra un'etichetta evidente "dati di prova" e non li presenta mai come reali (RF-053).
 - **Errori, non zeri.** Un 403 (abilitazione o `attendance_profile_incomplete`), un 500 o un 501 rendono la sezione non disponibile: mai "nessuna richiesta".
 - **Giorni e ore** sono unità distinte: non si sommano e non si convertono. Le ore sono divise in `hours_full_day` e `hours_partial`, come `full_day_hours` e `partial_day_hours` di NEXUM. Il numero di `requests` non si somma tra periodi diversi.
-- **Vincoli upstream da propagare:** `from` e `to` vanno insieme (altrimenti `422 invalid_date`), periodo ≤ 366 giorni (`422 range_too_wide`), `per_page` ≤ 100.
+- **Paginazione.** Eggon ha escluso la paginazione nell'interazione con il chatbot (VE-3.4), ma l'elenco NEXUM resta paginato (`per_page` ≤ 100). Rails chiede `per_page=100` su un periodo delimitato da `from`/`to` e, se `next_page` non è `null`, legge le pagine successive prima di rispondere: il frontend riceve l'elenco completo.
+- **Vincoli upstream da propagare:** `from` e `to` vanno insieme (altrimenti `422 invalid_date`), periodo ≤ 366 giorni (`422 range_too_wide`).
 
 ### 4.5 Endpoint 4 — `POST /api/v1/leave_requests/preview`
 
@@ -751,7 +751,7 @@ Risposta `200`: oggetto `leave_preview` (§4.3). `422` per validazione o policy.
 **Conferma, con cinque precisazioni:**
 1. **Fuso e offset.** Per le richieste a ore NEXUM esige l'istante con offset e rifiuta l'ora locale senza offset. Rails costruisce l'ISO 8601 con **TZInfo** a partire da `time_zone` e dalla data (attenzione al cambio dell'ora), **non** il frontend e **non** il LLM. Per le giornate intere invia le sole date con `all_day: true`. Gli `local_start_time`/`local_end_time` restituiti da NEXUM si confrontano con quanto detto dall'utente: servono a scoprire un offset sbagliato.
 2. **Ordine dei controlli:** validazione locale (anche con `request-create.request.json`) → regola di preavviso del regolamento (nessuna chiamata a NEXUM) → anteprima NEXUM. NEXUM **non** verifica preavviso, saldo o compatibilità con l'orario: restano al Concierge.
-3. **Preavviso.** La proposta indica "7 / 30 gg": va chiarito a quali tipologie si applica ciascun valore (per esempio permessi e ferie) e dove sta la regola. Se la soglia è in configurazione e non letta dal regolamento, va dichiarato come **semplificazione del PoC**: nel flusso chat la verifica spetta all'agente sul PDF (VE-2.5) e i due percorsi non devono divergere. Risposta: `422 { "error": { "code": "policy_denied", "message": …, "rule": …, "citation": {…} } }`.
+3. **Preavviso.** La regola è nel regolamento aziendale (sezione "Ferie e permessi") e, con i chiarimenti ricevuti da Eggon, è: **almeno 7 giorni solari** per le ferie di durata fino a 2 giorni compresi (la durata di esattamente 2 giorni ricade nei 7 giorni) e per i permessi a ore; **almeno 30 giorni solari** per le ferie di durata superiore a 2 giorni. Il controllo è del Concierge e va eseguito prima di chiamare NEXUM, che non lo esegue. Se nel PoC le soglie sono in configurazione anziché lette dal regolamento, è una semplificazione da dichiarare: nel flusso chat la verifica spetta all'agente sul PDF (VE-2.5) e i due percorsi devono dare lo stesso esito. Violazione: `422 { "error": { "code": "policy_denied", "message": …, "rule": …, "citation": {…} } }`.
 4. **`preview_digest`.** Resta salvato lato server nella bozza (`leave_drafts`); al frontend torna come valore opaco da rimandare in conferma. Si invalida con **qualsiasi modifica** dei dati, **note incluse** (la nota non entra nell'impronta NEXUM, ma per RB-12 una modifica richiede nuovo riepilogo e nuova conferma: lo garantisce `payload_hash`).
 5. **Errori dell'anteprima NEXUM** (gli stessi dell'inserimento, senza quelli della chiave): `409 duplicate_request` → `409 duplicate_request` con i dati della richiesta già esistente (letta con il dettaglio): il Concierge la mostra invece di proporre l'invio; `422 validation_failed` → `422 validation_failed` con `fields` (dai nomi dei campi di `errors`); `403 attendance_profile_incomplete` → `422 profile_incomplete`.
 
@@ -817,25 +817,7 @@ Errori: `413 file_too_large`, `415 unsupported_media_type`, `422 empty_or_unread
 |---|---|---|
 | 1 | Confermato | Aggiungere `GET /chat/sessions/current` per la cronologia (RF-002) |
 | 2 | Confermato con integrazioni | `kind` aggiuntivi (`clarification`, `requests`, `info`); `503` per i guasti; citazioni con `source_kind`; `leave_preview` dai campi locali dell'anteprima |
-| 3 | Confermato con integrazioni | Sezioni indipendenti con `available`/`simulated`; terminologia "approvate già trascorse" / "fino a ieri"; errori mai trattati come zero |
-| 4 | Confermato con integrazioni | Offset costruito da Rails; ordine dei controlli; soglia di preavviso dichiarata se è configurazione; mappa degli errori dell'anteprima |
+| 3 | Confermato con integrazioni | Sezioni indipendenti con `available`/`simulated`; terminologia "approvate già trascorse" / "fino a ieri"; errori mai trattati come zero; nessuna paginazione verso il frontend |
+| 4 | Confermato con integrazioni | Offset costruito da Rails; ordine dei controlli; preavviso del regolamento (7 gg per ferie fino a 2 giorni e permessi, 30 gg oltre) verificato dal Concierge; mappa degli errori dell'anteprima |
 | 5 | Confermato con integrazioni | Chiave generata da Angular, salvata lato server prima dell'invio; `preview_digest` sempre inviato; mappa errori completa; `outcome_unconfirmed` con procedura di recupero |
 | 6 | Confermato | Aggiungere dettaglio, ritiro e audit per l'MVP |
-
----
-
-## 5. Architettura esagonale vs a livelli
-
-**A livelli (layered)**
-- Presentazione → applicazione → dominio → persistenza: le dipendenze scendono verso il basso.
-- È l'impostazione naturale di Rails (controller → service → ActiveRecord): semplice e veloce da avviare.
-- Limite: il dominio dipende dall'infrastruttura (DB, API esterne), quindi è più difficile da testare e da sostituire.
-
-**Esagonale (porte e adattatori)**
-- Il nucleo (dominio + casi d'uso) definisce **porte**: `NexumGateway`, `LlmGateway`, `EmbeddingGateway`, `DocumentConverter`, `KnowledgeStore`.
-- Gli **adattatori** le implementano (NEXUM reale / mock, Bedrock, Docling, pgvector): le dipendenze puntano verso l'interno.
-- Pro: NEXUM reale e mock intercambiabili (VE-1.1, RV-002), test con doppioni e swap di modello o provider senza toccare il dominio.
-- Contro: più astrazioni e codice di raccordo da scrivere.
-- **Scelta per il PoC:** esagonale **leggero solo sui confini esterni** (NEXUM, Bedrock, Docling), Rails a livelli all'interno.
-
----
