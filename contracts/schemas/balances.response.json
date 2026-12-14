@@ -1,0 +1,30 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "balances.response.json",
+  "title": "Saldi ferie e permessi NEXUM v0.8",
+  "type": "object",
+  "additionalProperties": true,
+  "required": ["year", "simulated", "reference_date", "updated_at", "balances"],
+  "properties": {
+    "year": { "type": "integer", "minimum": 2000 },
+    "simulated": { "type": "boolean" },
+    "reference_date": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+    "updated_at": { "type": "string", "format": "date-time" },
+    "balances": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["type", "unit", "accrued", "used", "approved_future", "pending", "available"],
+        "properties": {
+          "type": { "type": "string" },
+          "unit": { "type": "string", "enum": ["days", "hours"] },
+          "accrued": { "type": ["number", "null"] },
+          "used": { "type": ["number", "null"] },
+          "approved_future": { "type": ["number", "null"] },
+          "pending": { "type": ["number", "null"] },
+          "available": { "type": ["number", "null"] }
+        }
+      }
+    }
+  }
+}

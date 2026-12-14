@@ -1,0 +1,17 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "token.error.json",
+  "title": "Rifiuto 401 token di sistema NEXUM (senza campo code)",
+  "type": "object",
+  "additionalProperties": true,
+  "required": ["path", "time", "status", "message"],
+  "not": {
+    "required": ["code"]
+  },
+  "properties": {
+    "path": { "type": "string", "const": "/oauth/token" },
+    "time": { "type": "string", "format": "date-time" },
+    "status": { "type": "integer", "const": 401 },
+    "message": { "type": "string", "minLength": 1 }
+  }
+}

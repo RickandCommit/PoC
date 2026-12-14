@@ -1,0 +1,13 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "token.request.json",
+  "title": "Richiesta token di sistema NEXUM",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["grant_type", "client_id", "client_secret"],
+  "properties": {
+    "grant_type": { "const": "client_credentials" },
+    "client_id": { "type": "string", "minLength": 1 },
+    "client_secret": { "type": "string", "minLength": 1 }
+  }
+}
