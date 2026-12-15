@@ -1,0 +1,160 @@
+.wallet-panel {
+  margin-top: 1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 1.15rem;
+}
+
+.wallet-title {
+  font-size: 1.125rem;
+}
+
+.meta-line,
+.activity-main {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.25rem 0.65rem;
+}
+
+.wallet-block,
+.stat-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}
+
+.stat-list {
+  gap: 0;
+  margin-top: 0.4rem;
+}
+
+.block-title,
+.tile-label,
+.summary-head,
+.activity-type,
+.activity-qty {
+  font-weight: 600;
+}
+
+.block-title,
+.tile-label,
+.summary-head {
+  color: var(--ink-secondary);
+}
+
+.block-title,
+.activity-type,
+.activity-qty {
+  font-size: 0.9375rem;
+}
+
+.tile-label,
+.summary-head,
+.stat-row {
+  font-size: 0.875rem;
+}
+
+.balances-grid,
+.summary-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.75rem;
+}
+
+.balance-tile,
+.summary-tile {
+  background: var(--surface-2);
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-tile);
+  padding: 0.95rem 1.05rem;
+}
+
+.tile-figure-row {
+  display: flex;
+  align-items: baseline;
+  gap: 0.45rem;
+  margin: 0.2rem 0 0.7rem;
+}
+
+.tile-figure {
+  font-size: 1.6rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+.balance-tile .stat-list {
+  border-top: 1px solid var(--hairline);
+  padding-top: 0.4rem;
+  margin-top: 0;
+}
+
+.stat-row {
+  min-height: 30px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.75rem;
+  border-bottom: 1px solid var(--hairline);
+}
+
+.stat-row strong,
+.activity-type,
+.activity-qty {
+  white-space: nowrap;
+}
+
+.activity-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.activity-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto 98px;
+  align-items: center;
+  gap: 0.85rem;
+  padding: 0.7rem 0;
+  border-bottom: 1px solid var(--hairline);
+}
+
+.stat-row:last-child,
+.activity-row:last-child {
+  border-bottom: 0;
+  padding-bottom: 0;
+}
+
+.activity-qty {
+  text-align: right;
+}
+
+.status-pill {
+  width: 100%;
+  justify-content: center;
+}
+
+.show-more-btn {
+  align-self: flex-start;
+  height: 32px;
+  min-height: 32px;
+  padding: 0 0.65rem;
+  font-size: 0.875rem;
+}
+
+@media (max-width: 639px) {
+  .balances-grid,
+  .summary-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .activity-row {
+    grid-template-columns: 1fr auto;
+    gap: 0.5rem 0.75rem;
+  }
+
+  .status-pill {
+    grid-column: 2;
+    width: auto;
+  }
+}

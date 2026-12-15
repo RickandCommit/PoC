@@ -3,6 +3,7 @@ import { Observable, delay, map, of, throwError } from 'rxjs';
 import {
   AttendanceOverview,
   AttendanceQuery,
+  BalanceItem,
   ChatMessage,
   ChatSession,
   ConfirmLeaveResult,
@@ -10,16 +11,31 @@ import {
   DocumentStatus,
   LeavePreview,
   LeavePreviewInput,
+  LeaveRequestSummary,
   ManagedDocument,
   MAX_LEAVE_NOTES_LENGTH,
   MAX_UPLOAD_SIZE_BYTES,
   PreviewLeaveResult,
+  SummaryItem,
+  SummaryPeriodBucket,
 } from '../models/concierge.models';
 import { ConciergeGateway } from './concierge.gateway';
+
+const MOCK_SESSION_STORAGE_KEY = 'nexum-mock-session-v2';
+const MOCK_THINKING_DELAY_MS = 1500;
 
 interface IdempotencyRecord {
   draftId: string;
   result: ConfirmLeaveResult;
+}
+
+interface PersistedMockState {
+  sessionCounter: number;
+  messageCounter: number;
+  draftCounter: number;
+  session: ChatSession;
+  drafts: [string, LeavePreview][];
+  requests?: LeaveRequestSummary[];
 }
 
 /**
@@ -53,6 +69,11 @@ export class MockConciergeGateway implements ConciergeGateway {
 
   private readonly drafts = new Map<string, LeavePreview>();
   private readonly idempotencyStore = new Map<string, IdempotencyRecord>();
+  private requests: LeaveRequestSummary[] = this.createInitialRequests();
+
+  constructor() {
+    this.restoreState();
+  }
 
   private documents: ManagedDocument[] = [
     {
@@ -69,7 +90,7 @@ export class MockConciergeGateway implements ConciergeGateway {
     },
     {
       id: 'doc-manual-nexum-stub',
-      title: 'Manuale Operativo NEXUM — Modulo Presenze (Stub)',
+      title: 'Manuale Operativo NEXUM — Modulo Presenze',
       bucket: 'product_manual',
       version: 1,
       status: 'ready',
@@ -100,6 +121,9 @@ export class MockConciergeGateway implements ConciergeGateway {
       startedAt: new Date().toISOString(),
       messages: [],
     };
+    this.drafts.clear();
+    this.idempotencyStore.clear();
+    this.persistState();
     return of({ ...this.session, messages: [] }).pipe(delay(80));
   }
 
@@ -125,7 +149,8 @@ export class MockConciergeGateway implements ConciergeGateway {
 
     const reply = this.buildAssistantReply(sessionId, trimmed);
     this.session.messages = [...this.session.messages, reply];
-    return of(reply).pipe(delay(160));
+    this.persistState();
+    return of(reply).pipe(delay(MOCK_THINKING_DELAY_MS));
   }
 
   getAttendanceOverview(_query?: AttendanceQuery): Observable<AttendanceOverview> {
@@ -172,15 +197,23 @@ export class MockConciergeGateway implements ConciergeGateway {
     }
 
     if (this.simulateUnconfirmedOnNextConfirm) {
-      return this.handleSimulatedUnconfirmed(draft, draftId, idempotencyKey);
+      const res = this.handleSimulatedUnconfirmed(draft, draftId, idempotencyKey);
+      this.persistState();
+      return res;
     }
 
     if (this.simulateMismatchOnNextConfirm || draft.previewDigest !== previewDigest) {
-      return this.buildMismatchPreview(draft, draftId);
+      const res = this.buildMismatchPreview(draft, draftId);
+      this.persistState();
+      return res;
     }
 
     const created = this.buildCreatedResult(draft, draftId);
+    if (created.outcome === 'created') {
+      this.recordCreatedRequest(created.request);
+    }
     this.idempotencyStore.set(idempotencyKey, { draftId, result: created });
+    this.persistState();
     return created;
   }
 
@@ -209,6 +242,9 @@ export class MockConciergeGateway implements ConciergeGateway {
       draftId,
       'Richiesta registrata su NEXUM (in attesa di approvazione).',
     );
+    if (createdOnServer.outcome === 'created') {
+      this.recordCreatedRequest(createdOnServer.request);
+    }
     // Simula creazione avvenuta su NEXUM ma risposta persa prima di arrivare al client:
     // al retry con la stessa Idempotency-Key tornerà replayed: true!
     this.idempotencyStore.set(idempotencyKey, { draftId, result: createdOnServer });
@@ -413,7 +449,12 @@ export class MockConciergeGateway implements ConciergeGateway {
   }
 
   private isLeaveRequestQuery(q: string): boolean {
-    return q.includes('chiedi ferie') || q.includes('richiedi') || q.includes('ferie');
+    return (
+      q.includes('chiedi ferie') ||
+      q.includes('richiedi') ||
+      q.includes('ferie') ||
+      q.includes('permesso')
+    );
   }
 
   private isClarificationQuery(q: string): boolean {
@@ -492,7 +533,7 @@ export class MockConciergeGateway implements ConciergeGateway {
       role: 'assistant',
       kind: 'balances',
       text: overview.balances.available
-        ? 'Ecco i tuoi saldi e il riepilogo assenze recuperati da NEXUM. Nota: i valori dell\'ambiente di test sono contrassegnati come dati simulati.'
+        ? 'Ecco la tua situazione aggiornata di saldi, riepilogo e richieste registrate su NEXUM.'
         : 'Al momento il servizio saldi e riepilogo di NEXUM non è disponibile; l\'elenco delle richieste resta consultabile.',
       createdAt: new Date().toISOString(),
       citations: [],
@@ -522,14 +563,28 @@ export class MockConciergeGateway implements ConciergeGateway {
   }
 
   private replyLeavePreview(sessionId: string, q: string): ChatMessage | null {
-    const evaluated = this.evaluateLeavePreview({
-      sessionId,
-      recordType: 'vacation',
-      allDay: true,
-      startDate: '2027-01-18',
-      endDate: '2027-01-21',
-      notes: q.includes('festivo') ? 'Richiesta su festività di prova' : 'Settimana ferie pianificata',
-    });
+    const isPermit = q.includes('permesso');
+    const evaluated = this.evaluateLeavePreview(
+      isPermit
+        ? {
+            sessionId,
+            recordType: 'time_off',
+            allDay: false,
+            startDate: '2027-02-16',
+            endDate: '2027-02-16',
+            startTime: '09:00',
+            endTime: '12:00',
+            notes: 'Permesso personale a ore',
+          }
+        : {
+            sessionId,
+            recordType: 'vacation',
+            allDay: true,
+            startDate: '2027-02-15',
+            endDate: '2027-02-18',
+            notes: q.includes('festivo') ? 'Richiesta su festività di prova' : 'Settimana ferie pianificata',
+          },
+    );
     if (evaluated.outcome !== 'preview') {
       return null;
     }
@@ -586,6 +641,7 @@ export class MockConciergeGateway implements ConciergeGateway {
 
     const preview = this.buildDraftPreview(input, trimmedNotes, calendarDays);
     this.drafts.set(preview.draftId, preview);
+    this.persistState();
     return { outcome: 'preview', preview };
   }
 
@@ -601,6 +657,14 @@ export class MockConciergeGateway implements ConciergeGateway {
       };
     }
 
+    if (input.recordType === 'vacation' && !input.allDay) {
+      return {
+        outcome: 'validation_error',
+        message: 'Le richieste di ferie possono essere inserite solo a giornata intera.',
+        fields: { all_day: 'obbligatoria per ferie' },
+      };
+    }
+
     const start = new Date(`${input.startDate}T00:00:00Z`);
     const end = new Date(`${input.endDate}T00:00:00Z`);
     if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime()) || end < start) {
@@ -610,7 +674,37 @@ export class MockConciergeGateway implements ConciergeGateway {
         fields: { end_date: 'non valida rispetto alla data iniziale' },
       };
     }
+
+    return input.allDay ? null : this.validatePartialDayInput(input);
+  }
+
+  private validatePartialDayInput(input: LeavePreviewInput): PreviewLeaveResult | null {
+    if (input.startDate !== input.endDate) {
+      return {
+        outcome: 'validation_error',
+        message: 'Un permesso a ore deve riferirsi a una singola giornata.',
+        fields: { end_date: 'deve coincidere con la data del permesso' },
+      };
+    }
+    const hours = this.computeHoursSpan(input.startTime ?? '09:00', input.endTime ?? '13:00');
+    if (hours <= 0) {
+      return {
+        outcome: 'validation_error',
+        message: "L'ora di fine deve essere successiva all'ora di inizio.",
+        fields: { time_end: "deve essere successiva all'ora di inizio" },
+      };
+    }
     return null;
+  }
+
+  private computeHoursSpan(startTime: string, endTime: string): number {
+    const [sh, sm] = startTime.split(':').map(Number);
+    const [eh, em] = endTime.split(':').map(Number);
+    if ([sh, sm, eh, em].some((n) => Number.isNaN(n))) {
+      return 0;
+    }
+    const diffMinutes = eh * 60 + em - (sh * 60 + sm);
+    return Math.round((diffMinutes / 60) * 100) / 100;
   }
 
   private computeCalendarSpan(
@@ -660,41 +754,84 @@ export class MockConciergeGateway implements ConciergeGateway {
     calendarDays: number,
   ): LeavePreview {
     const draftId = `draft-${this.draftCounter++}`;
-    const hasOverlap = calendarDays >= 4;
+    const times = this.resolvePreviewTimes(input, calendarDays);
+    const overlapData = this.buildOverlapState(input, calendarDays);
     return {
       draftId,
       recordType: input.recordType,
       allDay: input.allDay,
       startDate: input.startDate,
-      endDate: input.endDate,
-      startTime: input.allDay ? null : (input.startTime ?? '09:00'),
-      endTime: input.allDay ? null : (input.endTime ?? '13:00'),
+      endDate: times.endDate,
+      startTime: times.startTime,
+      endTime: times.endTime,
       timeZone: 'Europe/Rome',
-      quantity: input.allDay ? { days: calendarDays, hours: calendarDays * 8 } : { days: null, hours: 4 },
-      statusOnCreate: input.recordType === 'time_off' ? 'approved' : 'pending',
-      warnings: hasOverlap
-        ? [
-            {
-              code: 'overlapping_pending',
-              message: 'La richiesta si sovrappone parzialmente a un permesso in attesa.',
-            },
-          ]
-        : [],
-      overlaps: hasOverlap
-        ? [
-            {
-              recordType: 'time_off',
-              status: 'pending',
-              startDate: input.startDate,
-              startTime: '15:00',
-              endDate: input.startDate,
-              endTime: '17:00',
-            },
-          ]
-        : [],
+      quantity: times.quantity,
+      statusOnCreate: 'pending',
+      warnings: overlapData.warnings,
+      overlaps: overlapData.overlaps,
       notes: trimmedNotes.length > 0 ? trimmedNotes : null,
       previewDigest: draftId.padEnd(64, 'a'),
     };
+  }
+
+  private resolvePreviewTimes(
+    input: LeavePreviewInput,
+    calendarDays: number,
+  ): {
+    endDate: string;
+    startTime: string | null;
+    endTime: string | null;
+    quantity: { days: number | null; hours: number };
+  } {
+    if (input.allDay) {
+      return {
+        endDate: input.endDate,
+        startTime: null,
+        endTime: null,
+        quantity: { days: calendarDays, hours: calendarDays * 8 },
+      };
+    }
+    const startTime = input.startTime ?? '09:00';
+    const endTime = input.endTime ?? '13:00';
+    return {
+      endDate: input.startDate,
+      startTime,
+      endTime,
+      quantity: { days: null, hours: this.computeHoursSpan(startTime, endTime) },
+    };
+  }
+
+  private buildOverlapState(
+    input: LeavePreviewInput,
+    calendarDays: number,
+  ): Pick<LeavePreview, 'warnings' | 'overlaps'> {
+    if (!input.allDay || calendarDays < 4) {
+      return { warnings: [], overlaps: [] };
+    }
+    return {
+      warnings: [
+        {
+          code: 'overlapping_pending',
+          message: 'La richiesta si sovrappone parzialmente a un permesso in attesa.',
+        },
+      ],
+      overlaps: [
+        {
+          recordType: 'time_off',
+          status: 'pending',
+          startDate: input.startDate,
+          startTime: '15:00',
+          endDate: input.startDate,
+          endTime: '17:00',
+        },
+      ],
+    };
+  }
+
+  private recordCreatedRequest(request: LeaveRequestSummary): void {
+    if (!this.requests.some((r) => r.id === request.id)) {
+      this.requests = [request, ...this.requests];
+    }
   }
 
   private buildMockOverview(): AttendanceOverview {
@@ -725,99 +862,213 @@ export class MockConciergeGateway implements ConciergeGateway {
       };
     }
 
+    const periodTo = this.resolveSummaryEndDate();
     return {
       asOfDate: today,
       timeZone: 'Europe/Rome',
       balances: {
         available: true,
-        simulated: true,
+        simulated: false,
         referenceDate: today,
         items: [
-          {
-            type: 'vacation',
-            unit: 'days',
-            accrued: 24,
-            used: 12,
-            approvedFuture: 2,
-            pending: 2,
-            available: 8,
-          },
-          {
-            type: 'time_off',
-            unit: 'hours',
-            accrued: 40,
-            used: 16,
-            approvedFuture: 0,
-            pending: 2,
-            available: 22,
-          },
+          this.computeBalanceItem('vacation', 'days', 24, today),
+          this.computeBalanceItem('time_off', 'hours', 40, today),
         ],
       },
       summary: {
         available: true,
-        simulated: true,
-        period: { from: '2026-01-01', to: '2026-12-31' },
+        simulated: false,
+        period: { from: '2026-01-01', to: periodTo },
         items: [
-          {
-            recordType: 'vacation',
-            approvedPast: {
-              requests: 2,
-              days: 7,
-              hoursFullDay: 56,
-              hoursPartial: 0,
-              label: 'Ferie approvate già trascorse',
-            },
-            approvedOngoing: {
-              requests: 1,
-              days: 3,
-              hoursFullDay: 24,
-              hoursPartial: 0,
-              elapsed: {
-                days: 1,
-                hoursFullDay: 8,
-                hoursPartial: 0,
-                label: 'fino a ieri',
-              },
-              remaining: {
-                days: 2,
-                hoursFullDay: 16,
-                hoursPartial: 0,
-              },
-            },
-            approvedFuture: {
-              requests: 1,
-              days: 2,
-              hoursFullDay: 16,
-              hoursPartial: 0,
-            },
-            pending: { past: { requests: 0 }, ongoing: { requests: 0 }, future: { requests: 1 } },
-            rejected: { requests: 1 },
-          },
+          this.computeSummaryItem('vacation', today),
+          this.computeSummaryItem('time_off', today),
         ],
       },
       requests: {
         available: true,
-        items: [
-          {
-            id: 'req-mock-1',
-            recordType: 'vacation',
-            status: 'pending',
-            allDay: true,
-            startDate: '2027-01-04',
-            endDate: '2027-01-05',
-            startTime: null,
-            endTime: null,
-            quantity: { days: 2, hours: 16 },
-            notes: 'Ponte inizio anno',
-          },
-        ],
+        items: [...this.requests],
         pagination: { page: 1, perPage: 20, totalPages: 1 },
       },
     };
   }
 
+  private resolveSummaryEndDate(): string {
+    let maxYear = 2026;
+    for (const r of this.requests) {
+      const yr = Number(r.endDate.slice(0, 4));
+      if (!Number.isNaN(yr) && yr > maxYear) {
+        maxYear = yr;
+      }
+    }
+    return `${maxYear}-12-31`;
+  }
+
+  private computeBalanceItem(
+    type: 'vacation' | 'time_off',
+    unit: 'days' | 'hours',
+    accrued: number,
+    today: string,
+  ): BalanceItem {
+    const matching = this.requests.filter((r) => r.recordType === type);
+    const used = this.sumUnit(
+      matching.filter((r) => r.status === 'approved' && r.endDate < today),
+      unit,
+    );
+    const approvedFuture = this.sumUnit(
+      matching.filter((r) => r.status === 'approved' && r.endDate >= today),
+      unit,
+    );
+    const pending = this.sumUnit(
+      matching.filter((r) => r.status === 'pending'),
+      unit,
+    );
+    return {
+      type,
+      unit,
+      accrued,
+      used,
+      approvedFuture,
+      pending,
+      available: Math.max(0, accrued - used - approvedFuture - pending),
+    };
+  }
+
+  private sumUnit(items: LeaveRequestSummary[], unit: 'days' | 'hours'): number {
+    return items.reduce((acc, r) => {
+      const value = unit === 'days' ? (r.quantity.days ?? 0) : r.quantity.hours;
+      return acc + value;
+    }, 0);
+  }
+
+  private computeSummaryItem(type: 'vacation' | 'time_off', today: string): SummaryItem {
+    const matching = this.requests.filter((r) => r.recordType === type);
+    const past = matching.filter((r) => r.status === 'approved' && r.endDate < today);
+    const ongoing = matching.filter(
+      (r) => r.status === 'approved' && r.startDate <= today && r.endDate >= today,
+    );
+    const future = matching.filter((r) => r.status === 'approved' && r.startDate > today);
+    return {
+      recordType: type,
+      approvedPast: this.toSummaryBucket(past),
+      approvedOngoing: {
+        ...this.toSummaryBucket(ongoing),
+        elapsed: { days: 0, hoursFullDay: 0, hoursPartial: 0 },
+        remaining: { days: 0, hoursFullDay: 0, hoursPartial: 0 },
+      },
+      approvedFuture: this.toSummaryBucket(future),
+      pending: {
+        past: { requests: matching.filter((r) => r.status === 'pending' && r.endDate < today).length },
+        ongoing: {
+          requests: matching.filter(
+            (r) => r.status === 'pending' && r.startDate <= today && r.endDate >= today,
+          ).length,
+        },
+        future: {
+          requests: matching.filter((r) => r.status === 'pending' && r.startDate > today).length,
+        },
+      },
+      rejected: { requests: matching.filter((r) => r.status === 'rejected').length },
+    };
+  }
+
+  private toSummaryBucket(items: LeaveRequestSummary[]): SummaryPeriodBucket {
+    return items.reduce<SummaryPeriodBucket>(
+      (acc, r) => ({
+        requests: acc.requests + 1,
+        days: acc.days + (r.quantity.days ?? 0),
+        hoursFullDay: acc.hoursFullDay + (r.allDay ? r.quantity.hours : 0),
+        hoursPartial: acc.hoursPartial + (r.allDay ? 0 : r.quantity.hours),
+      }),
+      { requests: 0, days: 0, hoursFullDay: 0, hoursPartial: 0 },
+    );
+  }
+
+  private createInitialRequests(): LeaveRequestSummary[] {
+    return [
+      {
+        id: 'req-mock-1',
+        recordType: 'vacation',
+        status: 'approved',
+        allDay: true,
+        startDate: '2026-08-10',
+        endDate: '2026-08-21',
+        startTime: null,
+        endTime: null,
+        quantity: { days: 10, hours: 80 },
+        notes: 'Ferie estive',
+      },
+      {
+        id: 'req-mock-2',
+        recordType: 'time_off',
+        status: 'approved',
+        allDay: false,
+        startDate: '2026-11-12',
+        endDate: '2026-11-12',
+        startTime: '14:00',
+        endTime: '18:00',
+        quantity: { days: null, hours: 4 },
+        notes: 'Visita medica',
+      },
+    ];
+  }
+
   private nextMessageId(): string {
     this.messageCounter += 1;
     return `mock-msg-${this.messageCounter}`;
+  }
+
+  private restoreState(): void {
+    try {
+      const raw = globalThis.sessionStorage?.getItem(MOCK_SESSION_STORAGE_KEY);
+      if (!raw) {
+        return;
+      }
+      const parsed = JSON.parse(raw) as Partial<PersistedMockState>;
+      if (!parsed.session?.sessionId || !Array.isArray(parsed.session.messages)) {
+        return;
+      }
+      this.session = parsed.session;
+      this.sessionCounter = typeof parsed.sessionCounter === 'number' ? parsed.sessionCounter : 1;
+      this.messageCounter = typeof parsed.messageCounter === 'number' ? parsed.messageCounter : 1;
+      this.draftCounter = typeof parsed.draftCounter === 'number' ? parsed.draftCounter : 1;
+      this.restoreDrafts(parsed.drafts);
+      this.restoreRequests(parsed.requests);
+    } catch {
+      // Storage non disponibile o corrotto: mantieni stato iniziale.
+    }
+  }
+
+  private restoreRequests(items?: LeaveRequestSummary[]): void {
+    if (Array.isArray(items) && items.length > 0) {
+      this.requests = items;
+    }
+  }
+
+  private restoreDrafts(entries?: [string, LeavePreview][]): void {
+    if (!Array.isArray(entries)) {
+      return;
+    }
+    this.drafts.clear();
+    for (const [key, value] of entries) {
+      if (typeof key === 'string' && value?.draftId) {
+        this.drafts.set(key, value);
+      }
+    }
+  }
+
+  private persistState(): void {
+    try {
+      const payload: PersistedMockState = {
+        sessionCounter: this.sessionCounter,
+        messageCounter: this.messageCounter,
+        draftCounter: this.draftCounter,
+        session: this.session,
+        drafts: Array.from(this.drafts.entries()),
+        requests: this.requests,
+      };
+      globalThis.sessionStorage?.setItem(MOCK_SESSION_STORAGE_KEY, JSON.stringify(payload));
+    } catch {
+      // Ignora errori di quota o storage non disponibile.
+    }
   }
 }

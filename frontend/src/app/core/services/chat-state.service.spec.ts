@@ -15,6 +15,7 @@ describe('ChatStateService (via CHAT_CONCIERGE_GATEWAY)', () => {
   let mockGateway: MockConciergeGateway;
 
   beforeEach(() => {
+    sessionStorage.removeItem('nexum-mock-session-v2');
     mockGateway = new MockConciergeGateway();
     TestBed.configureTestingModule({
       providers: [
@@ -25,13 +26,17 @@ describe('ChatStateService (via CHAT_CONCIERGE_GATEWAY)', () => {
     service = TestBed.inject(ChatStateService);
   });
 
+  afterEach(() => {
+    sessionStorage.removeItem('nexum-mock-session-v2');
+  });
+
   it('ripristina la sessione iniziale e gestisce citazioni RAG su malattia (UC2)', fakeAsync(() => {
     service.initSession();
     tick(100);
     expect(service.sessionId()).toBe('mock-session-1');
 
     service.sendMessage('Come funziona la malattia in azienda?');
-    tick(200);
+    tick(1600);
 
     const last = service.messages()[service.messages().length - 1];
     expect(last.kind).toBe('rag');
@@ -44,7 +49,7 @@ describe('ChatStateService (via CHAT_CONCIERGE_GATEWAY)', () => {
     tick(100);
 
     service.sendMessage('Vorrei chiedere ferie dal 18 al 21 gennaio');
-    tick(200);
+    tick(1600);
     expect(service.activePreview()).not.toBeNull();
 
     mockGateway.triggerUnconfirmedOnNextConfirm();
@@ -72,7 +77,7 @@ describe('ChatStateService (via CHAT_CONCIERGE_GATEWAY)', () => {
     tick(100);
 
     service.sendMessage('Richiedi ferie');
-    tick(200);
+    tick(1600);
     const oldDigest = service.activePreview()?.previewDigest;
 
     mockGateway.triggerMismatchOnNextConfirm();
@@ -174,5 +179,68 @@ describe('ChatStateService (via CHAT_CONCIERGE_GATEWAY)', () => {
     );
     tick(150);
     expect(threeDaysOutcome).toBe('policy_denied');
+  }));
+
+  it('vincola le ferie a giornata intera e calcola le ore reali per i permessi a ore', fakeAsync(() => {
+    service.initSession();
+    tick(100);
+
+    let invalidVacationOutcome = '';
+    service.updatePreview(
+      {
+        recordType: 'vacation',
+        allDay: false,
+        startDate: addDaysIso(12),
+        endDate: addDaysIso(12),
+        startTime: '09:00',
+        endTime: '12:00',
+      },
+      (res) => {
+        invalidVacationOutcome = res.outcome;
+      },
+    );
+    tick(150);
+    expect(invalidVacationOutcome).toBe('validation_error');
+
+    let permitOutcome = '';
+    service.updatePreview(
+      {
+        recordType: 'time_off',
+        allDay: false,
+        startDate: addDaysIso(12),
+        endDate: addDaysIso(12),
+        startTime: '09:00',
+        endTime: '11:30',
+      },
+      (res) => {
+        permitOutcome = res.outcome;
+      },
+    );
+    tick(150);
+    expect(permitOutcome).toBe('preview');
+    expect(service.activePreview()?.quantity).toEqual({ days: null, hours: 2.5 });
+  }));
+
+  it('aggiorna saldi e richieste registrate dopo la conferma di una richiesta di ferie', fakeAsync(() => {
+    service.initSession();
+    tick(100);
+
+    service.sendMessage('Richiedi ferie dal 15 al 18 febbraio 2027');
+    tick(1600);
+    expect(service.activePreview()).not.toBeNull();
+
+    service.confirmActivePreview();
+    tick(200);
+
+    let updatedAvailable: number | undefined;
+    let totalRequests = 0;
+    mockGateway.getAttendanceOverview().subscribe((overview) => {
+      updatedAvailable = overview.balances.items.find((i) => i.type === 'vacation')?.available;
+      totalRequests = overview.requests.items.length;
+    });
+    tick(150);
+
+    expect(updatedAvailable).toBe(10);
+    expect(totalRequests).toBe(3);
   }));
 });

@@ -1,0 +1,259 @@
+<section class="surface-panel review-sheet" aria-label="Anteprima richiesta assenza">
+  <header class="sheet-header">
+    <div class="sheet-heading-group">
+      <h3 class="sheet-title">
+        {{ isEditing() ? 'Modifica richiesta' : 'Riepilogo richiesta' }}
+        {{ recordTypeLabel(isEditing() ? editRecordType() : preview().recordType) }}
+      </h3>
+      @if (!isEditing()) {
+        <span class="pill-badge badge-accent">{{ statusOnCreateLabel(preview().statusOnCreate) }}</span>
+      }
+    </div>
+
+    @if (!isEditing()) {
+      <button
+        type="button"
+        class="btn btn-secondary"
+        [disabled]="isSubmitting()"
+        (click)="openEdit()"
+      >
+        Modifica bozza
+      </button>
+    } @else {
+      <span class="pill-badge badge-neutral tabular-nums">{{ estimatedDurationLabel() }}</span>
+    }
+  </header>
+
+  @if (!isEditing()) {
+    <dl class="sheet-rows tabular-nums">
+      <div class="sheet-row">
+        <dt>Periodo</dt>
+        <dd>
+          {{ formatPeriod(preview()) }}
+          <span class="muted-text">({{ preview().timeZone }})</span>
+        </dd>
+      </div>
+      <div class="sheet-row">
+        <dt>Modalità</dt>
+        <dd>{{ preview().allDay ? 'Giornata intera' : 'A ore' }}</dd>
+      </div>
+      <div class="sheet-row">
+        <dt>Quantità calcolata</dt>
+        <dd class="sheet-highlight">{{ formatQuantity(preview()) }}</dd>
+      </div>
+      @if (preview().notes) {
+        <div class="sheet-row">
+          <dt>Note</dt>
+          <dd>{{ preview().notes }}</dd>
+        </div>
+      }
+    </dl>
+
+    @if (nonOverlapWarnings().length > 0) {
+      <div class="notice-banner notice-warning" role="status">
+        <strong>Segnalazioni NEXUM:</strong>
+        <ul class="compact-list">
+          @for (w of nonOverlapWarnings(); track w.code + w.message) {
+            <li>{{ w.message }}</li>
+          }
+        </ul>
+      </div>
+    }
+
+    @if (preview().overlaps.length > 0) {
+      <div class="notice-banner notice-warning tabular-nums" role="status">
+        <strong>{{ preview().overlaps.length === 1 ? 'Sovrapposizione rilevata:' : 'Sovrapposizioni rilevate:' }}</strong>
+        <ul class="compact-list">
+          @for (o of preview().overlaps; track o.startDate + o.recordType) {
+            <li>
+              {{ recordTypeLabel(o.recordType) }} ({{ overlapStatusLabel(o.status) }}):
+              {{ formatOverlapPeriod(o) }}
+            </li>
+          }
+        </ul>
+      </div>
+    }
+
+    @if (isRetryPending()) {
+      <div class="notice-banner notice-info" role="status">
+        L'invio precedente non ha ricevuto conferma definitiva. Riprova ora in sicurezza senza creare duplicati.
+      </div>
+    }
+
+    <footer class="sheet-actions">
+      <button
+        type="button"
+        class="btn btn-cta"
+        [disabled]="isSubmitting()"
+        (click)="confirm.emit()"
+      >
+        {{ isRetryPending() ? 'Riprova verifica invio' : 'Conferma e invia a NEXUM' }}
+      </button>
+      <button
+        type="button"
+        class="btn btn-danger"
+        [disabled]="isSubmitting()"
+        (click)="cancelDraft.emit()"
+      >
+        Annulla richiesta
+      </button>
+    </footer>
+  } @else {
+    <form class="edit-form" (ngSubmit)="submitEdit()">
+      <div class="row-two-cols">
+        <div class="field-group">
+          <span class="mode-caption" id="preview-type-label">Tipo richiesta</span>
+          <div class="segmented seg-fill" role="group" aria-labelledby="preview-type-label">
+            <button
+              id="btn-type-vacation"
+              type="button"
+              class="segmented-btn"
+              [attr.aria-pressed]="isVacation()"
+              (click)="selectRecordType('vacation')"
+            >
+              Ferie
+            </button>
+            <button
+              id="btn-type-timeoff"
+              type="button"
+              class="segmented-btn"
+              [attr.aria-pressed]="!isVacation()"
+              (click)="selectRecordType('time_off')"
+            >
+              Permesso
+            </button>
+          </div>
+        </div>
+
+        <div class="field-group">
+          <span class="mode-caption" id="preview-mode-label">Modalità</span>
+          <div class="segmented seg-fill" role="group" aria-labelledby="preview-mode-label">
+            <button
+              id="btn-mode-allday"
+              type="button"
+              class="segmented-btn"
+              [attr.aria-pressed]="editAllDay()"
+              (click)="setAllDayMode(true)"
+            >
+              Giornata intera
+            </button>
+            <button
+              id="btn-mode-hours"
+              type="button"
+              class="segmented-btn"
+              [disabled]="isVacation()"
+              [attr.title]="isVacation() ? 'Le ferie sono sempre a giornata intera' : null"
+              [attr.aria-pressed]="!editAllDay()"
+              (click)="setAllDayMode(false)"
+            >
+              A ore
+            </button>
+          </div>
+        </div>
+      </div>
+
+      @if (isVacation()) {
+        <p class="muted-text">
+          Le ferie si richiedono solo a giornata intera. Per assenze orarie seleziona Permesso.
+        </p>
+      }
+
+      <div class="period-panel">
+        @if (editAllDay()) {
+          <div class="row-two-cols">
+            <div class="field-group">
+              <label for="preview-start-date">Data inizio</label>
+              <input
+                id="preview-start-date"
+                type="date"
+                class="field-control tabular-nums"
+                [value]="editStartDate()"
+                (input)="onTextInput('startDate', $event)"
+              />
+            </div>
+
+            <div class="field-group">
+              <label for="preview-end-date">Data fine</label>
+              <input
+                id="preview-end-date"
+                type="date"
+                class="field-control tabular-nums"
+                [min]="editStartDate()"
+                [value]="editEndDate()"
+                (input)="onTextInput('endDate', $event)"
+              />
+            </div>
+          </div>
+        } @else {
+          <div class="row-three-cols">
+            <div class="field-group">
+              <label for="preview-single-date">Data permesso</label>
+              <input
+                id="preview-single-date"
+                type="date"
+                class="field-control tabular-nums"
+                [value]="editStartDate()"
+                (input)="onTextInput('startDate', $event)"
+              />
+            </div>
+
+            <div class="field-group">
+              <label for="preview-start-time">Ora inizio</label>
+              <input
+                id="preview-start-time"
+                type="time"
+                class="field-control tabular-nums"
+                [value]="editStartTime()"
+                (input)="onTextInput('startTime', $event)"
+              />
+            </div>
+
+            <div class="field-group">
+              <label for="preview-end-time">Ora fine</label>
+              <input
+                id="preview-end-time"
+                type="time"
+                class="field-control tabular-nums"
+                [value]="editEndTime()"
+                (input)="onTextInput('endTime', $event)"
+              />
+            </div>
+          </div>
+        }
+      </div>
+
+      <div class="field-group">
+        <div class="notes-label-row">
+          <label for="preview-notes">Note (opzionale)</label>
+          <span
+            class="muted-text tabular-nums"
+            [class.counter-error]="isNotesOverLimit()"
+          >
+            {{ notesCount() }} / {{ maxNotesLength }}
+          </span>
+        </div>
+        <textarea
+          id="preview-notes"
+          rows="2"
+          class="field-control notes-area"
+          placeholder="Aggiungi eventuali indicazioni per l'ufficio HR..."
+          [value]="editNotes()"
+          (input)="onTextInput('notes', $event)"
+        ></textarea>
+      </div>
+
+      @if (validationError(); as err) {
+        <div class="notice-banner notice-error" role="alert">{{ err }}</div>
+      }
+
+      <div class="edit-footer">
+        <button type="button" class="btn btn-secondary" (click)="closeEdit()">
+          Annulla modifiche
+        </button>
+        <button type="submit" class="btn btn-cta" [disabled]="isSubmitting()">
+          Aggiorna anteprima
+        </button>
+      </div>
+    </form>
+  }
+</section>
