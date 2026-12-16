@@ -60,6 +60,11 @@ const ERROR_MESSAGES: Record<string, string> = {
   bucket_unknown: 'Il contenitore documentale selezionato non è valido.',
   balances_unavailable: 'I saldi ferie e permessi non sono al momento disponibili su NEXUM.',
   summary_unavailable: 'Il riepilogo delle assenze non è al momento disponibile su NEXUM.',
+  forbidden: 'Operazione riservata agli amministratori HR.',
+  session_not_found: 'La sessione di chat non è più attiva. Avvia una nuova chat.',
+  idempotency_key_required: 'Chiave di conferma mancante. Riprova a confermare la richiesta.',
+  idempotency_key_invalid: 'Chiave di conferma non valida. Riprova a confermare la richiesta.',
+  internal_error: 'Si è verificato un problema temporaneo durante l\'operazione. Riprova tra poco.',
 };
 
 export function mapCitationDto(dto: CitationDto): Citation {

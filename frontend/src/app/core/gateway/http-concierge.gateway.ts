@@ -27,6 +27,7 @@ import {
   PreviewLeaveResult,
 } from '../models/concierge.models';
 import { ConciergeGateway } from './concierge.gateway';
+import { RoleService } from '../services/role.service';
 import {
   extractApiErrorEnvelope,
   mapApiErrorToUserMessage,
@@ -44,6 +45,7 @@ import {
 @Injectable()
 export class HttpConciergeGateway implements ConciergeGateway {
   private readonly http = inject(HttpClient);
+  private readonly roleService = inject(RoleService);
   private readonly baseUrl = environment.apiBaseUrl;
 
   createSession(): Observable<ChatSession> {
@@ -133,7 +135,10 @@ export class HttpConciergeGateway implements ConciergeGateway {
     }
 
     return this.http
-      .get<DocumentsListResponseDto>(`${this.baseUrl}/backoffice/documents`, { params })
+      .get<DocumentsListResponseDto>(`${this.baseUrl}/backoffice/documents`, {
+        params,
+        headers: this.buildBackofficeHeaders(),
+      })
       .pipe(
         map((dto) => dto.documents.map(mapDocumentDto)),
         catchError((err) => throwError(() => mapApiErrorToUserMessage(err))),
@@ -153,11 +158,19 @@ export class HttpConciergeGateway implements ConciergeGateway {
     }
 
     return this.http
-      .post<UploadDocumentResponseDto>(`${this.baseUrl}/backoffice/documents`, formData)
+      .post<UploadDocumentResponseDto>(`${this.baseUrl}/backoffice/documents`, formData, {
+        headers: this.buildBackofficeHeaders(),
+      })
       .pipe(
         map((dto) => mapDocumentDto(dto.document)),
         catchError((err) => throwError(() => mapApiErrorToUserMessage(err))),
       );
+  }
+
+  private buildBackofficeHeaders(): HttpHeaders {
+    return new HttpHeaders({
+      'X-User-Role': this.roleService.isHrAdmin() ? 'admin' : 'employee',
+    });
   }
 
   private mapPreviewError(err: unknown): PreviewLeaveResult {

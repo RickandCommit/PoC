@@ -115,4 +115,24 @@ describe('concierge.mapper', () => {
     expect(mapped.message).not.toMatch(/\b(409|422|500|501|503)\b/);
     expect(mapped.message.toLowerCase()).not.toContain('stacktrace');
   });
+
+  it('mappa forbidden, session_not_found e idempotency_key_required con messaggi sicuri', () => {
+    const cases: { code: string; expectedSubstring: string }[] = [
+      { code: 'forbidden', expectedSubstring: 'amministratori HR' },
+      { code: 'session_not_found', expectedSubstring: 'sessione di chat' },
+      { code: 'idempotency_key_required', expectedSubstring: 'Chiave di conferma' },
+    ];
+
+    for (const testCase of cases) {
+      const mapped = mapApiErrorToUserMessage(
+        new HttpErrorResponse({
+          status: 400,
+          error: { error: { code: testCase.code, message: 'HTTP 403 raw detail' } },
+        }),
+      );
+      expect(mapped.code).toBe(testCase.code);
+      expect(mapped.message).toContain(testCase.expectedSubstring);
+      expect(mapped.message).not.toMatch(/\b(400|403|404)\b/);
+    }
+  });
 });
