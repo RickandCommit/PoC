@@ -1,0 +1,15 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "request-show.response.json",
+  "title": "Dettaglio ed eliminazione richiesta NEXUM v0.8",
+  "allOf": [
+    { "$ref": "request.json" },
+    {
+      "type": "object",
+      "required": ["as_of"],
+      "properties": {
+        "as_of": { "type": "string", "format": "date-time" }
+      }
+    }
+  ]
+}

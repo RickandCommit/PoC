@@ -1,0 +1,58 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "request.json",
+  "title": "Richiesta di presenza NEXUM v0.8 (senza as_of)",
+  "type": "object",
+  "additionalProperties": true,
+  "required": [
+    "id",
+    "record_type",
+    "status",
+    "all_day",
+    "time_start",
+    "time_end",
+    "time_zone",
+    "local_start_date",
+    "local_end_date",
+    "local_start_time",
+    "local_end_time",
+    "temporal_state",
+    "quantity",
+    "created_at"
+  ],
+  "properties": {
+    "id": { "type": "string", "minLength": 1 },
+    "record_type": { "type": "string", "minLength": 1 },
+    "status": { "type": "string", "minLength": 1 },
+    "all_day": { "type": "boolean" },
+    "time_start": { "type": "string", "format": "date-time" },
+    "time_end": { "type": "string", "format": "date-time" },
+    "time_zone": { "type": "string", "minLength": 1 },
+    "local_start_date": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+    "local_end_date": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+    "local_start_time": { "type": ["string", "null"], "pattern": "^\\d{2}:\\d{2}$" },
+    "local_end_time": { "type": ["string", "null"], "pattern": "^\\d{2}:\\d{2}$" },
+    "temporal_state": { "type": "string", "enum": ["past", "ongoing", "future"] },
+    "notes": { "type": ["string", "null"], "maxLength": 255 },
+    "reject_reason": { "type": ["string", "null"] },
+    "origin": { "type": ["string", "null"] },
+    "quantity": {
+      "type": "object",
+      "required": ["hours", "days"],
+      "properties": {
+        "hours": { "type": "number", "minimum": 0 },
+        "days": { "type": ["integer", "null"], "minimum": 0 }
+      }
+    },
+    "quantity_in_period": {
+      "type": "object",
+      "required": ["hours", "days"],
+      "properties": {
+        "hours": { "type": "number", "minimum": 0 },
+        "days": { "type": ["integer", "null"], "minimum": 0 }
+      }
+    },
+    "created_at": { "type": "string", "format": "date-time" },
+    "processed_at": { "type": ["string", "null"], "format": "date-time" }
+  }
+}

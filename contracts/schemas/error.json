@@ -1,0 +1,57 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "error.json",
+  "title": "Errore standard API NEXUM v0.8",
+  "type": "object",
+  "additionalProperties": true,
+  "required": ["path", "time", "status", "message", "code"],
+  "properties": {
+    "path": { "type": "string" },
+    "time": { "type": "string", "format": "date-time" },
+    "status": { "type": "integer", "minimum": 400, "maximum": 599 },
+    "message": { "type": "string" },
+    "code": {
+      "type": "string",
+      "enum": [
+        "invalid_json",
+        "idempotency_key_required",
+        "idempotency_key_invalid",
+        "invalid_token",
+        "api_exposure_disabled",
+        "module_disabled",
+        "module_api_disabled",
+        "module_not_granted",
+        "attendance_profile_incomplete",
+        "collective_leave_locked",
+        "past_request_locked",
+        "not_found",
+        "already_deleted",
+        "idempotency_request_in_progress",
+        "duplicate_request",
+        "preview_mismatch",
+        "validation_failed",
+        "idempotency_key_reused",
+        "lookup_param_invalid",
+        "invalid_date",
+        "range_too_wide",
+        "rate_limited",
+        "internal_error",
+        "balances_unavailable",
+        "summary_unavailable"
+      ]
+    },
+    "errors": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "array",
+        "items": { "type": "string" }
+      }
+    },
+    "missing": {
+      "type": "array",
+      "items": { "type": "string" }
+    },
+    "existing_request_id": { "type": "string" },
+    "max_days": { "type": "integer", "minimum": 1 }
+  }
+}
