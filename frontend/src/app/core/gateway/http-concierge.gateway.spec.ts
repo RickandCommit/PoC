@@ -243,7 +243,7 @@ describe('HttpConciergeGateway', () => {
     gateway.sendMessage('sess-1', 'ciao').subscribe({ error: (err) => (err503 = err) });
     const req503 = httpTesting.expectOne(`${BASE_URL}/chat/messages`);
     req503.flush(
-      { error: { code: 'llm_unavailable', message: 'Bedrock down' } },
+      { error: { code: 'llm_unavailable', message: 'Il servizio di risposta automatica è momentaneamente fermo.' } },
       { status: 503, statusText: 'Service Unavailable' },
     );
     expect(err503?.code).toBe('llm_unavailable');

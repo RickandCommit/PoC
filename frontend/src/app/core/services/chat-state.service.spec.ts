@@ -1,4 +1,7 @@
+import { Injector } from '@angular/core';
 import { TestBed, fakeAsync, tick } from '@angular/core/testing';
+import { of } from 'rxjs';
+import { ChatMessage, LeavePreview } from '../models/concierge.models';
 import { CHAT_CONCIERGE_GATEWAY } from '../gateway/concierge.gateway';
 import { MockConciergeGateway } from '../gateway/mock-concierge.gateway';
 import { ChatStateService } from './chat-state.service';
@@ -16,6 +19,7 @@ describe('ChatStateService (via CHAT_CONCIERGE_GATEWAY)', () => {
 
   beforeEach(() => {
     sessionStorage.removeItem('nexum-mock-session-v2');
+    localStorage.removeItem('concierge.closedDraftIds');
     mockGateway = new MockConciergeGateway();
     TestBed.configureTestingModule({
       providers: [
@@ -28,6 +32,7 @@ describe('ChatStateService (via CHAT_CONCIERGE_GATEWAY)', () => {
 
   afterEach(() => {
     sessionStorage.removeItem('nexum-mock-session-v2');
+    localStorage.removeItem('concierge.closedDraftIds');
   });
 
   it('ripristina la sessione iniziale e gestisce citazioni RAG su malattia (UC2)', fakeAsync(() => {
@@ -242,5 +247,36 @@ describe('ChatStateService (via CHAT_CONCIERGE_GATEWAY)', () => {
 
     expect(updatedAvailable).toBe(10);
     expect(totalRequests).toBe(3);
+  }));
+
+  it('non riapre al reload una bozza già confermata o annullata', fakeAsync(() => {
+    service.initSession();
+    tick(100);
+    service.sendMessage('Richiedi ferie dal 15 al 18 febbraio 2027');
+    tick(1600);
+    const draftId = service.activePreview()?.draftId;
+    expect(draftId).toBeTruthy();
+
+    service.cancelActivePreview();
+    expect(JSON.parse(localStorage.getItem('concierge.closedDraftIds') ?? '[]')).toContain(draftId);
+
+    const preview = { draftId } as LeavePreview;
+    const stubMessages = [
+      { id: 'm1', role: 'assistant', kind: 'leave_preview', text: '', createdAt: '', citations: [], leavePreview: preview },
+    ] as ChatMessage[];
+    const reloaded = Injector.create({
+      providers: [
+        {
+          provide: CHAT_CONCIERGE_GATEWAY,
+          useValue: {
+            getCurrentSession: () => of({ sessionId: 's', startedAt: '', messages: stubMessages }),
+          },
+        },
+        { provide: ChatStateService, useClass: ChatStateService },
+      ],
+    }).get(ChatStateService);
+    reloaded.initSession();
+    tick(10);
+    expect(reloaded.activePreview()).toBeNull();
   }));
 });

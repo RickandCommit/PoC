@@ -1,4 +1,4 @@
-import { ComponentFixture, TestBed, fakeAsync, tick } from '@angular/core/testing';
+import { ComponentFixture, TestBed, discardPeriodicTasks, fakeAsync, tick } from '@angular/core/testing';
 import { BACKOFFICE_DOCUMENTS_GATEWAY } from '../../core/gateway/concierge.gateway';
 import { MockConciergeGateway } from '../../core/gateway/mock-concierge.gateway';
 import { BackofficePageComponent } from './backoffice-page.component';
@@ -38,5 +38,6 @@ describe('BackofficePageComponent', () => {
     for (const badge of readyBadges) {
       expect(badge.classList.contains('badge-success')).toBeTrue();
     }
+    discardPeriodicTasks();
   }));
 });

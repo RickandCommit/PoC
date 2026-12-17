@@ -177,6 +177,7 @@ export class LeavePreviewCardComponent {
 
     const notes = this.editNotes().trim();
     this.validationError.set(null);
+    // Il form resta aperto: lo chiude il chiamante solo se l'anteprima viene calcolata (closeEdit()).
     this.updateDraft.emit({
       recordType: this.editRecordType(),
       allDay,
@@ -186,7 +187,6 @@ export class LeavePreviewCardComponent {
       endTime: allDay ? null : this.editEndTime(),
       notes: notes.length > 0 ? notes : null,
     });
-    this.isEditing.set(false);
   }
 
   private validateEditForm(allDay: boolean, start: string, end: string): string | null {
@@ -195,6 +195,9 @@ export class LeavePreviewCardComponent {
     }
     if (this.editNotes().trim().length > MAX_LEAVE_NOTES_LENGTH) {
       return `Le note non possono superare ${MAX_LEAVE_NOTES_LENGTH} caratteri.`;
+    }
+    if (!allDay && (!this.editStartTime() || !this.editEndTime())) {
+      return "Inserisci l'ora di inizio e l'ora di fine.";
     }
     if (!allDay && this.editEndTime() <= this.editStartTime()) {
       return "L'ora di fine deve essere successiva all'ora di inizio.";
@@ -215,8 +218,9 @@ export class LeavePreviewCardComponent {
     if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime()) || end < start) {
       return 'Date da verificare';
     }
+    // Solo giorni di calendario: le ore effettive le calcola NEXUM nell'anteprima.
     const days = Math.floor((end.getTime() - start.getTime()) / 86_400_000) + 1;
-    return days === 1 ? '1 giorno (8 ore)' : `${days} giorni (${days * 8} ore)`;
+    return days === 1 ? '1 giorno' : `${days} giorni`;
   }
 
   private computeHourlyLabel(): string {

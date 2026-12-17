@@ -1,6 +1,7 @@
 import { Component, DestroyRef, OnInit, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
-import { finalize } from 'rxjs';
+import { EMPTY, catchError, exhaustMap, filter, finalize, timer } from 'rxjs';
 import { BACKOFFICE_DOCUMENTS_GATEWAY } from '../../core/gateway/concierge.gateway';
 import {
   DocumentAvailability,
@@ -9,6 +10,8 @@ import {
   ManagedDocument,
   MAX_UPLOAD_SIZE_BYTES,
 } from '../../core/models/concierge.models';
+
+const POLL_INTERVAL_MS = 3000;
 
 interface FeedbackBanner {
   type: 'success' | 'error';
@@ -29,7 +32,6 @@ interface FeedbackBanner {
 export class BackofficePageComponent implements OnInit {
   private readonly documentsGateway = inject(BACKOFFICE_DOCUMENTS_GATEWAY);
   private readonly destroyRef = inject(DestroyRef);
-  private pollTimer: ReturnType<typeof setInterval> | null = null;
 
   readonly documents = signal<ManagedDocument[]>([]);
   readonly isLoading = signal(false);
@@ -41,12 +43,9 @@ export class BackofficePageComponent implements OnInit {
   readonly selectedFile = signal<File | null>(null);
   readonly feedback = signal<FeedbackBanner | null>(null);
 
-  constructor() {
-    this.destroyRef.onDestroy(() => this.stopPolling());
-  }
-
   ngOnInit(): void {
     this.loadDocuments();
+    this.startPolling();
   }
 
   loadDocuments(): void {
@@ -57,10 +56,7 @@ export class BackofficePageComponent implements OnInit {
       .listDocuments(filters)
       .pipe(finalize(() => this.isLoading.set(false)))
       .subscribe({
-        next: (docs) => {
-          this.documents.set(docs);
-          this.syncPolling(docs);
-        },
+        next: (docs) => this.documents.set(docs),
         error: (err: { message?: string }) => {
           this.feedback.set({
             type: 'error',
@@ -206,7 +202,6 @@ export class BackofficePageComponent implements OnInit {
   }
 
   private handleUploadSuccess(created: ManagedDocument, fileInput: HTMLInputElement): void {
-    this.documents.update((prev) => [created, ...prev]);
     this.selectedFile.set(null);
     this.uploadTitle.set('');
     fileInput.value = '';
@@ -214,37 +209,27 @@ export class BackofficePageComponent implements OnInit {
       type: 'success',
       text: `Documento "${created.title}" preso in carico: indicizzazione asincrona avviata.`,
     });
-    this.startPolling();
+    // Rilegge l'elenco rispettando i filtri attivi (il nuovo documento compare solo se coerente).
+    this.loadDocuments();
   }
 
-  private syncPolling(docs: ManagedDocument[]): void {
-    const hasInFlight = docs.some((d) => d.status === 'pending' || d.status === 'processing');
-    if (hasInFlight) {
-      this.startPolling();
-    } else {
-      this.stopPolling();
-    }
-  }
-
+  /**
+   * Polling unico, ogni 3 s, solo mentre esistono documenti in coda o in elaborazione.
+   * exhaustMap evita richieste sovrapposte; si ferma da solo alla distruzione del componente.
+   */
   private startPolling(): void {
-    if (this.pollTimer !== null) {
-      return;
-    }
-    this.pollTimer = setInterval(() => {
-      this.documentsGateway.listDocuments(this.buildQueryFilters()).subscribe({
-        next: (docs) => {
-          this.documents.set(docs);
-          this.syncPolling(docs);
-        },
-        error: () => this.stopPolling(),
-      });
-    }, 800);
+    timer(POLL_INTERVAL_MS, POLL_INTERVAL_MS)
+      .pipe(
+        filter(() => this.hasInFlightDocuments()),
+        exhaustMap(() =>
+          this.documentsGateway.listDocuments(this.buildQueryFilters()).pipe(catchError(() => EMPTY)),
+        ),
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe((docs) => this.documents.set(docs));
   }
 
-  private stopPolling(): void {
-    if (this.pollTimer !== null) {
-      clearInterval(this.pollTimer);
-      this.pollTimer = null;
-    }
+  private hasInFlightDocuments(): boolean {
+    return this.documents().some((d) => d.status === 'pending' || d.status === 'processing');
   }
 }

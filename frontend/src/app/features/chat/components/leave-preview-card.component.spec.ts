@@ -96,4 +96,40 @@ describe('LeavePreviewCardComponent', () => {
     expect(warningBanners[0].textContent).toContain('Sovrapposizione rilevata');
     expect(warningBanners[0].textContent).toContain('Permesso (in attesa): 2027-02-15 · 15:00 – 17:00');
   });
+
+  it('mostra solo i giorni (senza ore ipotetiche) nella durata live delle ferie', () => {
+    component.openEdit();
+    component.editStartDate.set('2027-02-15');
+    component.editEndDate.set('2027-02-17');
+    expect(component.estimatedDurationLabel()).toBe('3 giorni');
+    component.editEndDate.set('2027-02-15');
+    expect(component.estimatedDurationLabel()).toBe('1 giorno');
+  });
+
+  it('rifiuta un permesso a ore con ora di inizio vuota e non emette l\'aggiornamento', () => {
+    component.openEdit();
+    component.selectRecordType('time_off');
+    component.editStartTime.set('');
+    const emitted: LeavePreviewInput[] = [];
+    component.updateDraft.subscribe((v) => emitted.push(v));
+
+    component.submitEdit();
+
+    expect(component.validationError()).toContain("ora di inizio");
+    expect(emitted.length).toBe(0);
+    expect(component.isEditing()).toBeTrue();
+  });
+
+  it('lascia aperto il form dopo submitEdit finché il chiamante non chiama closeEdit', () => {
+    component.openEdit();
+    const emitted: LeavePreviewInput[] = [];
+    component.updateDraft.subscribe((v) => emitted.push(v));
+
+    component.submitEdit();
+    expect(emitted.length).toBe(1);
+    expect(component.isEditing()).toBeTrue();
+
+    component.closeEdit();
+    expect(component.isEditing()).toBeFalse();
+  });
 });

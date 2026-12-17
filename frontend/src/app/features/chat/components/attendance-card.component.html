@@ -9,6 +9,13 @@
     </div>
   </header>
 
+  @if (overview().balances.simulated || overview().summary.simulated) {
+    <div class="notice-banner notice-warning" role="status" data-testid="simulated-banner">
+      <strong>Dati di prova:</strong> i valori di saldi e riepilogo provengono dall'ambiente di
+      test NEXUM e sono fittizi, non rappresentano la situazione reale.
+    </div>
+  }
+
   <div class="wallet-block">
     <h4 class="block-title">Saldi disponibili</h4>
     @if (overview().balances.available) {

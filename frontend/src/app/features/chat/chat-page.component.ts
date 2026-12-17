@@ -10,7 +10,7 @@ import {
   signal,
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { ChatMessageKind } from '../../core/models/concierge.models';
+import { ChatMessageKind, LeavePreviewInput } from '../../core/models/concierge.models';
 import { ChatStateService } from '../../core/services/chat-state.service';
 import { AttendanceCardComponent } from './components/attendance-card.component';
 import { CitationListComponent } from './components/citation-list.component';
@@ -104,6 +104,14 @@ export class ChatPageComponent implements OnInit {
 
   ngOnInit(): void {
     this.state.initSession();
+  }
+
+  onUpdateDraft(input: LeavePreviewInput, card: LeavePreviewCardComponent): void {
+    this.state.updatePreview(input, (result) => {
+      if (result.outcome === 'preview') {
+        card.closeEdit();
+      }
+    });
   }
 
   onDraftInput(event: Event): void {

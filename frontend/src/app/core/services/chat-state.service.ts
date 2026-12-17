@@ -10,6 +10,30 @@ import {
   PreviewLeaveResult,
 } from '../models/concierge.models';
 
+const CLOSED_DRAFTS_KEY = 'concierge.closedDraftIds';
+const MAX_CLOSED_DRAFTS = 50;
+
+/** Id delle bozze già confermate, annullate o non più confermabili (persistiti per il reload). */
+function readClosedDraftIds(): string[] {
+  try {
+    const raw = localStorage.getItem(CLOSED_DRAFTS_KEY);
+    const parsed: unknown = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed.filter((v): v is string => typeof v === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
+function markDraftClosed(draftId: string): void {
+  try {
+    const ids = readClosedDraftIds().filter((id) => id !== draftId);
+    ids.push(draftId);
+    localStorage.setItem(CLOSED_DRAFTS_KEY, JSON.stringify(ids.slice(-MAX_CLOSED_DRAFTS)));
+  } catch {
+    // storage non disponibile: il ripristino resta best-effort
+  }
+}
+
 /**
  * Stato reattivo (Angular Signals) della sessione chat e del flusso
  * transazionale Anteprima -> Conferma -> Invio (API NEXUM v0.8).
@@ -51,9 +75,15 @@ export class ChatStateService {
         tap((session) => {
           this._sessionId.set(session.sessionId);
           this._messages.set(session.messages);
+          const closedDraftIds = readClosedDraftIds();
           const lastWithPreview = [...session.messages]
             .reverse()
-            .find((m) => m.kind === 'leave_preview' && m.leavePreview);
+            .find(
+              (m) =>
+                m.kind === 'leave_preview' &&
+                m.leavePreview &&
+                !closedDraftIds.includes(m.leavePreview.draftId),
+            );
           this._activePreview.set(lastWithPreview?.leavePreview ?? null);
         }),
         finalize(() => this._isLoading.set(false)),
@@ -162,6 +192,10 @@ export class ChatStateService {
       .subscribe({
         next: (res) => {
           if (res.outcome === 'preview') {
+            const previous = this._activePreview();
+            if (previous && previous.draftId !== res.preview.draftId) {
+              markDraftClosed(previous.draftId);
+            }
             this._activePreview.set(res.preview);
           } else {
             this._errorBanner.set(res.message);
@@ -200,6 +234,7 @@ export class ChatStateService {
           this._lastConfirmResult.set(res);
 
           if (res.outcome === 'created') {
+            markDraftClosed(preview.draftId);
             this._activePreview.set(null);
             this._pendingIdempotencyKey.set(null);
             this._messages.update((prev) => [
@@ -218,6 +253,7 @@ export class ChatStateService {
 
           if (res.outcome === 'preview_mismatch') {
             // Mismatch: nuovo riepilogo e obbligo di nuova conferma con NUOVA Idempotency-Key.
+            markDraftClosed(preview.draftId);
             this._activePreview.set(res.updatedPreview);
             this._pendingIdempotencyKey.set(null);
             this._errorBanner.set(res.message);
@@ -231,6 +267,11 @@ export class ChatStateService {
           }
 
           this._pendingIdempotencyKey.set(null);
+          if (res.outcome === 'error' && res.code === 'draft_not_confirmable') {
+            // Bozza già chiusa o scaduta: non va più riproposta (nemmeno dopo un reload).
+            markDraftClosed(preview.draftId);
+            this._activePreview.set(null);
+          }
           this._errorBanner.set(res.message);
         },
         error: (err: { message?: string }) => {
@@ -240,9 +281,11 @@ export class ChatStateService {
   }
 
   cancelActivePreview(): void {
-    if (!this._activePreview()) {
+    const active = this._activePreview();
+    if (!active) {
       return;
     }
+    markDraftClosed(active.draftId);
     this._activePreview.set(null);
     this._pendingIdempotencyKey.set(null);
     this._lastConfirmResult.set(null);

@@ -60,12 +60,13 @@
 
         @if (state.activePreview(); as preview) {
           <app-leave-preview-card
+            #previewCard
             [preview]="preview"
             [isSubmitting]="state.isSubmittingPreview()"
             [isRetryPending]="state.pendingIdempotencyKey() !== null"
             (confirm)="state.confirmActivePreview()"
             (cancelDraft)="state.cancelActivePreview()"
-            (updateDraft)="state.updatePreview($event)"
+            (updateDraft)="onUpdateDraft($event, previewCard)"
           />
         }
       </div>

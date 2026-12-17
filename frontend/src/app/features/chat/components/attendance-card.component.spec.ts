@@ -155,4 +155,24 @@ describe('AttendanceCardComponent', () => {
     expect(toggleBtn.textContent?.trim()).toBe('Mostra tutte (3)');
     expect(toggleBtn.getAttribute('aria-expanded')).toBe('false');
   });
+
+  it('mostra l\'avviso "Dati di prova" solo quando saldi o riepilogo sono simulati', () => {
+    const host = fixture.nativeElement as HTMLElement;
+    expect(host.querySelector('[data-testid="simulated-banner"]')).toBeNull();
+
+    fixture.componentRef.setInput('overview', {
+      ...MOCK_OVERVIEW,
+      balances: { ...MOCK_OVERVIEW.balances, simulated: true },
+    });
+    fixture.detectChanges();
+    const banner = host.querySelector('[data-testid="simulated-banner"]');
+    expect(banner?.textContent).toContain('Dati di prova');
+
+    fixture.componentRef.setInput('overview', {
+      ...MOCK_OVERVIEW,
+      summary: { ...MOCK_OVERVIEW.summary, simulated: true },
+    });
+    fixture.detectChanges();
+    expect(host.querySelector('[data-testid="simulated-banner"]')).not.toBeNull();
+  });
 });

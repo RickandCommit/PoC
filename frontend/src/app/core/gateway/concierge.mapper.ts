@@ -375,11 +375,15 @@ export function extractApiErrorEnvelope(err: unknown): ApiErrorEnvelopeDto['erro
 export function mapApiErrorToUserMessage(err: unknown): { code: string; message: string } {
   const envelope = extractApiErrorEnvelope(err);
   if (envelope) {
-    const safeMessage = ERROR_MESSAGES[envelope.code];
-    const cleanBackendMessage = sanitizeUserMessage(envelope.message);
+    // Il backend risponde già con messaggi italiani non tecnici: hanno la precedenza.
+    // I testi statici restano come ripiego quando il messaggio manca o sembra tecnico.
+    const backendMessage = cleanBackendMessage(envelope.message);
     return {
       code: envelope.code,
-      message: safeMessage ?? cleanBackendMessage,
+      message:
+        backendMessage ??
+        ERROR_MESSAGES[envelope.code] ??
+        'Operazione non completata. Riprova tra poco.',
     };
   }
 
@@ -396,15 +400,14 @@ export function mapApiErrorToUserMessage(err: unknown): { code: string; message:
   };
 }
 
-function sanitizeUserMessage(raw: string | undefined): string {
-  if (!raw) {
-    return 'Operazione non completata. Riprova tra poco.';
+/** Restituisce il messaggio del backend se utilizzabile, altrimenti null (vuoto o tecnico). */
+function cleanBackendMessage(raw: string | undefined): string | null {
+  const trimmed = raw?.trim() ?? '';
+  if (trimmed.length === 0) {
+    return null;
   }
-  const trimmed = raw.trim();
   const looksTechnical =
     /\b(400|401|403|404|409|413|415|422|429|500|501|502|503|504)\b/.test(trimmed) ||
     /\{.*\}|exception|stacktrace/i.test(trimmed);
-  return looksTechnical || trimmed.length === 0
-    ? 'Si è verificato un errore operativo durante la richiesta. Riprova o contatta il supporto.'
-    : trimmed;
+  return looksTechnical ? null : trimmed;
 }

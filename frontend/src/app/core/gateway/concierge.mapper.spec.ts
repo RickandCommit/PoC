@@ -135,4 +135,27 @@ describe('concierge.mapper', () => {
       expect(mapped.message).not.toMatch(/\b(400|403|404)\b/);
     }
   });
+
+  it('preferisce il messaggio italiano del backend e usa il testo statico solo come ripiego', () => {
+    const withBackendMessage = mapApiErrorToUserMessage(
+      new HttpErrorResponse({
+        status: 409,
+        error: { error: { code: 'draft_not_confirmable', message: 'Questa bozza è già stata inviata.' } },
+      }),
+    );
+    expect(withBackendMessage.message).toBe('Questa bozza è già stata inviata.');
+
+    const technical = mapApiErrorToUserMessage(
+      new HttpErrorResponse({
+        status: 409,
+        error: { error: { code: 'draft_not_confirmable', message: 'HTTP 409 conflict' } },
+      }),
+    );
+    expect(technical.message).toContain('bozza di richiesta');
+
+    const empty = mapApiErrorToUserMessage(
+      new HttpErrorResponse({ status: 500, error: { error: { code: 'codice_nuovo' } } }),
+    );
+    expect(empty.message).toBe('Operazione non completata. Riprova tra poco.');
+  });
 });
