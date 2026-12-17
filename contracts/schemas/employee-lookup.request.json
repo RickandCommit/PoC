@@ -1,0 +1,17 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "employee-lookup.request.json",
+  "title": "Richiesta lookup dipendente NEXUM",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "employee_id": { "type": "string", "minLength": 1 },
+    "fiscal_code": { "type": "string", "minLength": 1 },
+    "email": { "type": "string", "format": "email", "minLength": 3 }
+  },
+  "oneOf": [
+    { "required": ["employee_id"] },
+    { "required": ["fiscal_code"] },
+    { "required": ["email"] }
+  ]
+}

@@ -9,6 +9,18 @@ sample-docs/private/
 .env.local
 .env.*.local
 
+# Ruby / Rails / Mock NEXUM
+backend/log/*
+!backend/log/.keep
+backend/tmp/*
+!backend/tmp/.keep
+backend/storage/*
+!backend/storage/.keep
+backend/coverage/
+backend/config/master.key
+backend/config/credentials/*.key
+.byebug_history
+
 # Frontend / Node
 node_modules/
 frontend/node_modules/

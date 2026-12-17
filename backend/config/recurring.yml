@@ -1,0 +1,9 @@
+production:
+  reap_stuck_documents:
+    class: Documents::ReaperJob
+    schedule: every 15 minutes
+
+development:
+  reap_stuck_documents:
+    class: Documents::ReaperJob
+    schedule: every 15 minutes

@@ -1,0 +1,15 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "employee-token.response.json",
+  "title": "Risposta token dipendente NEXUM",
+  "type": "object",
+  "additionalProperties": true,
+  "required": ["access_token", "token_type", "expires_in", "created_at", "employee"],
+  "properties": {
+    "access_token": { "type": "string", "minLength": 1 },
+    "token_type": { "type": "string", "enum": ["Bearer"] },
+    "expires_in": { "type": "integer", "minimum": 1 },
+    "created_at": { "type": "integer", "minimum": 0 },
+    "employee": { "type": "string", "minLength": 1 }
+  }
+}

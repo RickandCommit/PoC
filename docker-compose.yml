@@ -1,0 +1,118 @@
+services:
+  db:
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-concierge}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-concierge}
+      POSTGRES_DB: ${POSTGRES_DB:-concierge_development}
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./db/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-concierge} -d ${POSTGRES_DB:-concierge_development}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  docling:
+    image: quay.io/docling-project/docling-serve:latest
+    ports:
+      - "5001:5001"
+
+  backend:
+    build:
+      context: ./backend
+    environment:
+      RAILS_ENV: ${RAILS_ENV:-development}
+      POSTGRES_HOST: db
+      POSTGRES_PORT: 5432
+      POSTGRES_USER: ${POSTGRES_USER:-concierge}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-concierge}
+      POSTGRES_DB: ${POSTGRES_DB:-concierge_development}
+      POSTGRES_TEST_DB: ${POSTGRES_TEST_DB:-concierge_test}
+      SECRET_KEY_BASE: ${SECRET_KEY_BASE:-dev_secret_key_base_change_in_production_minimum_32_chars}
+      FRONTEND_ORIGIN: ${FRONTEND_ORIGIN:-http://localhost:4200}
+      NEXUM_BASE_URL: ${NEXUM_BASE_URL:-https://backend-dev.nexum.team}
+      NEXUM_MODE: ${NEXUM_MODE:-test}
+      NEXUM_CLIENT_ID: ${NEXUM_CLIENT_ID:-}
+      NEXUM_CLIENT_SECRET: ${NEXUM_CLIENT_SECRET:-}
+      NEXUM_DEFAULT_EMPLOYEE_EMAIL: ${NEXUM_DEFAULT_EMPLOYEE_EMAIL:-}
+      NEXUM_DEFAULT_EMPLOYEE_ID: ${NEXUM_DEFAULT_EMPLOYEE_ID:-}
+      NEXUM_DEFAULT_FISCAL_CODE: ${NEXUM_DEFAULT_FISCAL_CODE:-}
+      DOCLING_URL: http://docling:5001
+      DOCLING_API_KEY: ${DOCLING_API_KEY:-}
+      AWS_REGION: ${AWS_REGION:-eu-central-1}
+      AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:-}
+      AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:-}
+      BEDROCK_EMBED_MODEL_ID: ${BEDROCK_EMBED_MODEL_ID:-eu.cohere.embed-v4:0}
+      BEDROCK_CHAT_MODEL_ID: ${BEDROCK_CHAT_MODEL_ID:-eu.anthropic.claude-haiku-4-5-20251001-v1:0}
+      LLM_MOCK: ${LLM_MOCK:-true}
+      RAG_MIN_SIMILARITY: ${RAG_MIN_SIMILARITY:-0.35}
+      CONTRACTS_SCHEMA_DIR: /contracts/schemas
+    ports:
+      - "3000:3000"
+    volumes:
+      - ./backend:/app
+      - backend_storage:/app/storage
+      - ./contracts:/contracts:ro
+    depends_on:
+      db:
+        condition: service_healthy
+
+  worker:
+    build:
+      context: ./backend
+    command: ["bundle", "exec", "bin/jobs"]
+    environment:
+      RAILS_ENV: ${RAILS_ENV:-development}
+      POSTGRES_HOST: db
+      POSTGRES_PORT: 5432
+      POSTGRES_USER: ${POSTGRES_USER:-concierge}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-concierge}
+      POSTGRES_DB: ${POSTGRES_DB:-concierge_development}
+      POSTGRES_TEST_DB: ${POSTGRES_TEST_DB:-concierge_test}
+      SECRET_KEY_BASE: ${SECRET_KEY_BASE:-dev_secret_key_base_change_in_production_minimum_32_chars}
+      NEXUM_BASE_URL: ${NEXUM_BASE_URL:-https://backend-dev.nexum.team}
+      NEXUM_MODE: ${NEXUM_MODE:-test}
+      NEXUM_CLIENT_ID: ${NEXUM_CLIENT_ID:-}
+      NEXUM_CLIENT_SECRET: ${NEXUM_CLIENT_SECRET:-}
+      NEXUM_DEFAULT_EMPLOYEE_EMAIL: ${NEXUM_DEFAULT_EMPLOYEE_EMAIL:-}
+      NEXUM_DEFAULT_EMPLOYEE_ID: ${NEXUM_DEFAULT_EMPLOYEE_ID:-}
+      NEXUM_DEFAULT_FISCAL_CODE: ${NEXUM_DEFAULT_FISCAL_CODE:-}
+      DOCLING_URL: http://docling:5001
+      DOCLING_API_KEY: ${DOCLING_API_KEY:-}
+      AWS_REGION: ${AWS_REGION:-eu-central-1}
+      AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:-}
+      AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:-}
+      BEDROCK_EMBED_MODEL_ID: ${BEDROCK_EMBED_MODEL_ID:-eu.cohere.embed-v4:0}
+      BEDROCK_CHAT_MODEL_ID: ${BEDROCK_CHAT_MODEL_ID:-eu.anthropic.claude-haiku-4-5-20251001-v1:0}
+      LLM_MOCK: ${LLM_MOCK:-true}
+      RAG_MIN_SIMILARITY: ${RAG_MIN_SIMILARITY:-0.35}
+      CONTRACTS_SCHEMA_DIR: /contracts/schemas
+    volumes:
+      - ./backend:/app
+      - backend_storage:/app/storage
+      - ./contracts:/contracts:ro
+    depends_on:
+      db:
+        condition: service_healthy
+      docling:
+        condition: service_started
+
+  frontend:
+    build:
+      context: ./frontend
+    ports:
+      - "4200:4200"
+    volumes:
+      - ./frontend:/app
+      - frontend_node_modules:/app/node_modules
+    depends_on:
+      - backend
+
+volumes:
+  pgdata:
+  backend_storage:
+  frontend_node_modules:
