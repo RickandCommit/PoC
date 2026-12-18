@@ -1,0 +1,126 @@
+<div class="nexum-shell">
+  <aside class="nexum-sidebar" aria-label="Menu principale">
+    <div class="sidebar-top">
+      <a routerLink="/chat" class="brand-link" aria-label="neXum Concierge">
+        <img src="logo_text.svg" alt="neXum" class="brand-wordmark" />
+      </a>
+
+      <button
+        type="button"
+        class="icon-btn theme-icon-btn"
+        [attr.aria-pressed]="themeService.isDark()"
+        [attr.aria-label]="themeService.isDark() ? 'Passa al tema chiaro' : 'Passa al tema scuro'"
+        [attr.title]="themeService.isDark() ? 'Tema chiaro' : 'Tema scuro'"
+        (click)="themeService.toggleTheme()"
+      >
+        @if (themeService.isDark()) {
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="4" />
+            <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41" />
+          </svg>
+        } @else {
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
+          </svg>
+        }
+      </button>
+    </div>
+
+    <button
+      type="button"
+      class="new-chat-btn sidebar-new-chat"
+      [disabled]="chatState.isLoading()"
+      (click)="startNewChat()"
+    >
+      <svg class="new-chat-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M12 5v14M5 12h14" />
+      </svg>
+      <span class="new-chat-label">Nuova chat</span>
+    </button>
+
+    <nav class="sidebar-nav" aria-label="Navigazione principale">
+      <a
+        routerLink="/chat"
+        routerLinkActive="nav-tab-active"
+        class="nav-tab"
+      >
+        <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
+        </svg>
+        <span>Chat</span>
+      </a>
+
+      @if (roleService.isHrAdmin()) {
+        <a
+          routerLink="/backoffice"
+          routerLinkActive="nav-tab-active"
+          class="nav-tab"
+        >
+          <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+            <polyline points="14 2 14 8 20 8" />
+            <line x1="16" y1="13" x2="8" y2="13" />
+            <line x1="16" y1="17" x2="8" y2="17" />
+          </svg>
+          <span>Backoffice HR</span>
+        </a>
+      }
+    </nav>
+
+    <div class="sidebar-footer">
+      <div class="profile-box">
+        <button
+          type="button"
+          class="profile-trigger"
+          [attr.aria-expanded]="profileMenuOpen()"
+          aria-haspopup="menu"
+          aria-label="Profilo attivo"
+          (click)="toggleProfileMenu()"
+        >
+          <span class="profile-avatar" [class.avatar-hr]="roleService.isHrAdmin()">
+            {{ roleService.activeProfile().initials }}
+          </span>
+          <span class="profile-trigger-meta">
+            <span class="profile-trigger-name">{{ roleService.activeProfile().name }}</span>
+            <span class="profile-trigger-role">{{ roleService.activeProfile().roleLabel }}</span>
+          </span>
+          <svg class="profile-chevron" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="m18 15-6-6-6 6" />
+          </svg>
+        </button>
+
+        @if (profileMenuOpen()) {
+          <div class="profile-dropdown" role="menu" aria-label="Cambia profilo">
+            <div class="profile-dropdown-header">Profilo attivo</div>
+            @for (p of roleService.profiles; track p.role) {
+              <button
+                type="button"
+                role="menuitemradio"
+                class="profile-option"
+                [attr.aria-checked]="roleService.role() === p.role"
+                (click)="selectRole(p.role)"
+              >
+                <span class="profile-avatar" [class.avatar-hr]="p.role === 'hr_admin'">
+                  {{ p.initials }}
+                </span>
+                <span class="profile-meta">
+                  <span class="profile-name">{{ p.name }}</span>
+                  <span class="muted-text">{{ p.roleLabel }}</span>
+                </span>
+                @if (roleService.role() === p.role) {
+                  <svg class="profile-check" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <polyline points="20 6 9 17 4 12" />
+                  </svg>
+                }
+              </button>
+            }
+          </div>
+        }
+      </div>
+    </div>
+  </aside>
+
+  <main class="nexum-main">
+    <router-outlet />
+  </main>
+</div>

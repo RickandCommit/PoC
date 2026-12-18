@@ -1,0 +1,134 @@
+<section class="surface-panel wallet-panel" aria-label="Situazione assenze NEXUM">
+  <header class="wallet-header">
+    <div>
+      <h3 class="wallet-title">Situazione assenze NEXUM</h3>
+      <p class="muted-text tabular-nums meta-line">
+        <span>Aggiornato al {{ overview().asOfDate }}</span>
+        <span>{{ overview().timeZone }}</span>
+      </p>
+    </div>
+  </header>
+
+  <div class="wallet-block">
+    <h4 class="block-title">Saldi disponibili</h4>
+    @if (overview().balances.available) {
+      <div class="balances-grid">
+        @for (item of overview().balances.items; track item.type) {
+          <div class="balance-tile tabular-nums">
+            <span class="tile-label">{{ recordTypeLabel(item.type) }}</span>
+            <div class="tile-figure-row">
+              <span class="tile-figure">{{ formatUnitValue(item.available, item.unit) }}</span>
+              <span class="muted-text">disponibili</span>
+            </div>
+            <div class="stat-list">
+              <div class="stat-row">
+                <span class="muted-text">{{ balanceLabels(item.type).accrued }}</span>
+                <strong>{{ formatUnitValue(item.accrued, item.unit) }}</strong>
+              </div>
+              <div class="stat-row">
+                <span class="muted-text">{{ balanceLabels(item.type).used }}</span>
+                <strong>{{ formatUnitValue(item.used, item.unit) }}</strong>
+              </div>
+              <div class="stat-row">
+                <span class="muted-text">{{ balanceLabels(item.type).future }}</span>
+                <strong>{{ formatUnitValue(item.approvedFuture, item.unit) }}</strong>
+              </div>
+              <div class="stat-row">
+                <span class="muted-text">{{ balanceLabels(item.type).pending }}</span>
+                <strong>{{ formatUnitValue(item.pending, item.unit) }}</strong>
+              </div>
+            </div>
+          </div>
+        }
+      </div>
+    } @else {
+      <div class="notice-banner notice-info" role="status">
+        <strong>Saldi non disponibili:</strong>
+        {{ overview().balances.unavailableMessage ?? 'Il servizio saldi non è disponibile in questo momento.' }}
+      </div>
+    }
+  </div>
+
+  <div class="wallet-block">
+    <h4 class="block-title">
+      Riepilogo periodo
+      @if (overview().summary.period; as period) {
+        <span class="muted-text tabular-nums">({{ period.from }} – {{ period.to }})</span>
+      }
+    </h4>
+    @if (overview().summary.available && overview().summary.items.length > 0) {
+      <div class="summary-grid">
+        @for (s of overview().summary.items; track s.recordType) {
+          <div class="summary-tile tabular-nums">
+            <div class="summary-head">{{ recordTypeLabel(s.recordType) }}</div>
+            <div class="stat-list">
+              <div class="stat-row">
+                <span class="muted-text">{{ summaryLabels(s.recordType).past }}</span>
+                <strong>{{ formatSummaryBucket(s.approvedPast, s.recordType) }}</strong>
+              </div>
+              @if (s.approvedOngoing.requests > 0) {
+                <div class="stat-row">
+                  <span class="muted-text">In corso (fino a ieri / rimanenti)</span>
+                  <strong>{{ formatOngoingPart(s.approvedOngoing.elapsed) }} / {{ formatOngoingPart(s.approvedOngoing.remaining) }}</strong>
+                </div>
+              }
+              <div class="stat-row">
+                <span class="muted-text">{{ summaryLabels(s.recordType).future }}</span>
+                <strong>{{ formatSummaryBucket(s.approvedFuture, s.recordType) }}</strong>
+              </div>
+              <div class="stat-row">
+                <span class="muted-text">{{ summaryLabels(s.recordType).pending }}</span>
+                <strong>{{ pendingCount(s) }}</strong>
+              </div>
+              <div class="stat-row">
+                <span class="muted-text">{{ summaryLabels(s.recordType).rejected }}</span>
+                <strong>{{ s.rejected.requests }}</strong>
+              </div>
+            </div>
+          </div>
+        }
+      </div>
+    } @else if (!overview().summary.available) {
+      <div class="notice-banner notice-info" role="status">
+        <strong>Riepilogo non disponibile:</strong>
+        {{ overview().summary.unavailableMessage ?? 'Il riepilogo delle assenze non è al momento disponibile su NEXUM.' }}
+      </div>
+    }
+  </div>
+
+  <div class="wallet-block">
+    <h4 class="block-title">Richieste recenti</h4>
+    @if (overview().requests.available && overview().requests.items.length > 0) {
+      <ul class="activity-list tabular-nums">
+        @for (req of visibleRequests(); track req.id) {
+          <li class="activity-row">
+            <div class="activity-main">
+              <span class="activity-type">{{ requestTypeLabel(req.recordType) }}</span>
+              <span class="muted-text">{{ formatPeriod(req) }}</span>
+            </div>
+            <span class="activity-qty">{{ formatQuantity(req) }}</span>
+            <span class="pill-badge status-pill" [class]="statusBadgeClass(req.status)">
+              {{ statusLabel(req.status) }}
+            </span>
+          </li>
+        }
+      </ul>
+      @if (hasMoreRequests()) {
+        <button
+          type="button"
+          class="btn btn-ghost show-more-btn"
+          [attr.aria-expanded]="showAllRequests()"
+          (click)="toggleShowAllRequests()"
+        >
+          {{ showAllRequests() ? 'Mostra meno' : 'Mostra tutte (' + overview().requests.items.length + ')' }}
+        </button>
+      }
+    } @else if (overview().requests.available) {
+      <p class="muted-text">Nessuna richiesta presente nel periodo selezionato.</p>
+    } @else {
+      <div class="notice-banner notice-warning" role="status">
+        {{ overview().requests.unavailableMessage ?? 'Elenco richieste temporaneamente non disponibile.' }}
+      </div>
+    }
+  </div>
+</section>

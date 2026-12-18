@@ -1,0 +1,55 @@
+<div class="citation-section">
+  <button
+    type="button"
+    class="citation-toggle"
+    [attr.aria-expanded]="isOpen()"
+    (click)="toggle()"
+  >
+    <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+      <path d="M14 2v6h6" />
+    </svg>
+    <span>Fonti consultate ({{ citations().length }})</span>
+    <svg
+      class="citation-chevron"
+      [class.chevron-open]="isOpen()"
+      viewBox="0 0 24 24"
+      width="15"
+      height="15"
+      fill="none"
+      stroke="currentColor"
+      stroke-width="2"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+      aria-hidden="true"
+    >
+      <path d="m6 9 6 6 6-6" />
+    </svg>
+  </button>
+
+  @if (isOpen()) {
+    <ul class="citation-list">
+      @for (c of citations(); track c.documentId + '-' + c.section + '-' + c.pageStart) {
+        <li class="citation-row">
+          <div class="citation-head">
+            <span
+              class="pill-badge"
+              [class.badge-accent]="c.sourceKind === 'company_policy'"
+              [class.badge-manual]="c.sourceKind === 'product_manual'"
+            >
+              {{ bucketLabel(c.sourceKind) }}
+            </span>
+            <span class="citation-title">{{ c.title }}</span>
+            <span class="pill-badge badge-neutral">v{{ c.version }}</span>
+          </div>
+          <div class="muted-text tabular-nums">
+            {{ c.section }}, {{ formatPages(c) }}
+          </div>
+          @if (c.excerpt) {
+            <p class="citation-excerpt">«{{ c.excerpt }}»</p>
+          }
+        </li>
+      }
+    </ul>
+  }
+</div>
